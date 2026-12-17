@@ -1,4 +1,4 @@
-# Warden: approve agents' SSH access from the phone
+# Warden: approve agents' access from the phone
 
 [Warden](https://github.com/caldrin-dev/warden) lets a coding agent ask for SSH access, and Rod approves it with a passkey on his phone. The agent gets a certificate that expires by itself. It works while the computer is locked.
 
@@ -50,6 +50,14 @@ Not tracked, because they belong to one machine or describe a private network:
 5. Lock the screen, have an agent connect to an offered machine, let the 1Password prompt fail, and approve the Warden request on the phone.
 
 The phone needs no change. Its passkey and ntfy subscription belong to the server.
+
+## Cover something new
+
+Ask an agent on any machine, in any project: "add SSH to `<machine>` to Warden" or "add the `<service>` API key to Warden". After a missed approval, "add the one that just got blocked" is enough. The `warden-access` skill takes it from there. It states what will change and waits for a yes, then finishes with a test approval on the phone.
+
+Warden can cover SSH logins and API keys sent in an HTTPS header. It can't cover website logins, database passwords, `op read`, `op run` or 1Password `.env` files. Work API keys and passwords stay off it. Work machines can be added, limited to the computer the agents run on; the runbook says which ones stay on 1Password.
+
+The server's policy and the full procedure are in the private `proxmox-configs` repository. Adding something there covers every machine that uses the same Warden.
 
 ## Update
 

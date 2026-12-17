@@ -20,7 +20,7 @@ The `persona-panel` skill (`.agents/skills/persona-panel/`) was extended on the 
 
 ## Warden
 
-`warden-access` tells agents how to ask for SSH access through Warden after a 1Password approval was missed. `op-approval-blocked` sends them there. It is shared, but only Omarchy has a package that sets Warden up. See `docs/warden.md`.
+`warden-access` tells agents how to ask for SSH access through Warden after a 1Password approval was missed, and how to add something new to it. `op-approval-blocked` sends them there. It is shared, but only Omarchy has a package that sets Warden up. See `docs/warden.md`.
 
 ## Third-party skills
 

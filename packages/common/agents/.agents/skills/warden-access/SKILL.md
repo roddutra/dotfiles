@@ -1,22 +1,24 @@
 ---
 name: warden-access
-description: Ask Rod's phone for SSH access through Warden after a 1Password approval for SSH failed or timed out. Load it when the `op-approval-blocked` skill says to, or when Rod asks for Warden by name. Never load it first for ordinary SSH; 1Password comes first, because Rod is usually at the desk to approve it. Not for git hosting such as GitHub, or the `op` CLI.
+description: "Two jobs. (1) Ask Rod's phone for access through Warden after a 1Password approval failed or timed out: load it when the `op-approval-blocked` skill says to, or when Rod asks for Warden by name. Never load it first for ordinary SSH; 1Password comes first, because Rod is usually at the desk to approve it. (2) Add, change or remove what Warden covers: load it when Rod asks to add a machine, SSH login, API key or credential to Warden, to have something covered for remote or phone approval, or asks what Warden can cover."
 ---
 
-# SSH access through Warden
+# Access through Warden
 
-Warden gives an agent a short-lived SSH certificate after Rod approves the request on his phone. It is the second choice: **always try normal SSH with 1Password first**, and come here only when that approval was not given.
+To add, change or remove what Warden covers, go to [Add something to Warden](#add-something-to-warden).
+
+Warden gives an agent a short-lived SSH certificate, or makes HTTPS calls with an API key the agent never sees, after Rod approves the request on his phone. It is the second choice: **always try 1Password first**, and come here only when that approval was not given.
 
 ## 1. See whether Warden covers it
 
 ```sh
-warden list      # targets and accounts on offer; asks no one
+warden list      # machines, accounts and API keys on offer; asks no one
 warden status    # live grants and pending requests; asks no one
 ```
 
 Target names can differ from SSH aliases. Compare the address with `ssh -G <alias> | grep '^hostname'`.
 
-If no offered account can do the work, go back to `op-approval-blocked` and carry on from its `notify` step.
+If nothing on offer can do the work, go back to `op-approval-blocked` and carry on from its `notify` step. Tell Rod in the chat that Warden doesn't cover it, and that he can ask you to add it.
 
 Reuse a live grant only if your own request in this session created it.
 
@@ -24,7 +26,10 @@ Reuse a live grant only if your own request in this session created it.
 
 ```sh
 warden request ssh <target> --user <user> --for 15m --session "<project>" --goal "<what and why>"
+warden request api <key> --for 15m --session "<project>" --goal "<what and why>"
 ```
+
+An `api` request is read-only unless you name more, such as `--methods POST`.
 
 - **Run it in the background.** It waits up to 10 minutes for Rod, and the approval is lost if the command is killed.
 - Don't pipe it. It prints a fingerprint in words: tell Rod the words, so he can compare them on his phone.
@@ -45,6 +50,7 @@ Tell Rod in the chat what is waiting on his phone, then carry on with independen
 
 ```sh
 warden ssh <target> -- <command>
+warden http <key> GET <url>      # Warden adds the key itself
 ```
 
 For `scp`, `rsync` and similar, write the settings to a temporary file just before connecting, then pass it with `-F`:
@@ -68,3 +74,14 @@ When the work is done, run `warden revoke <grant>` for the grant you created. Cl
 | 1 | Error | Read the message. It may be another session's pending request |
 
 **A denied or expired request is final for that step.** Don't reach the same machine through 1Password, another account, another host or a deployment tool instead. Rod has already been alerted, so don't run `notify` either. Retry, through 1Password or Warden, only when he says so in the chat.
+
+## Add something to Warden
+
+The server, its policy and the full procedure live in Rod's private `proxmox-configs` repository, in `docs/runbooks/warden-add-access.md`. **Follow that runbook; don't improvise from this summary.**
+
+1. **Find the repository.** Look for a `proxmox-configs` clone under `~/Projects` and `~/Developer`. If there is none, clone `roddutra/proxmox-configs` with `gh`. Pull first, read its `AGENTS.md`, and leave any uncommitted work there alone.
+2. **Check Warden can cover it.** It can cover SSH to Rod's own machines and, under the runbook's extra rules, his work machines. It can also cover personal API keys sent in an HTTPS header. It can't cover website logins, database passwords, `op read`, `op run`, 1Password `.env` files or Git over SSH. Work API keys and passwords never go on this Warden, and some work machines stay on 1Password. If it can't be covered, tell Rod plainly and stop.
+3. **Say what will change** (the machine and account, or the key, its address and its methods), the risk and how to undo it. Wait for Rod's yes to that specific item.
+4. **Follow the runbook** through to its test, where Rod approves a real request on his phone, and its documentation step.
+
+If Rod says "add the one that just got blocked", take the machine and account, or the API, from the command that failed.

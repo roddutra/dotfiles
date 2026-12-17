@@ -30,9 +30,9 @@ The scripts live in `scripts/` next to this file. Run them by their path inside 
    - If the failure is clearly something else (wrong host, unknown key, network error, missing item), leave this skill and handle it normally.
    - If you can't tell, say so, treat the cause as unconfirmed and still don't retry.
 
-3. **For SSH to a machine, ask Rod through Warden instead, if it can help.** Skip this step for git hosting, the `op` CLI and `.env` files, which Warden doesn't cover.
+3. **For SSH to a machine, or an API key you needed for HTTPS calls, ask Rod through Warden instead, if it can help.** Skip this step for git hosting, `.env` files and any other use of the `op` CLI, which Warden doesn't cover.
 
-   - Run `warden list`. If the command is missing or fails, or it offers no account on that machine that can do the work, go to step 4.
+   - Run `warden list`. If the command is missing or fails, or it offers neither an account on that machine that can do the work nor that API key, go to step 4.
    - If the approval failed within a few seconds and `scripts/presence` says `present`, Rod probably rejected it. Go to step 4.
    - Otherwise load the `warden-access` skill and follow it. Its request alerts Rod's phone, so **don't run `notify`**. He may approve from the phone, which unblocks the step with no 1Password prompt.
 
