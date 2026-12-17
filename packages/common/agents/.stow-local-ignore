@@ -2,6 +2,8 @@
 \.git
 \.gitignore
 \.DS_Store
+# Python bytecode written when a skill's scripts run
+__pycache__
 # Maintainer notes, not part of any skill
 ^/README\.md$
 ^/skills-lock\.json$
