@@ -18,6 +18,10 @@ The `persona-panel` skill (`.agents/skills/persona-panel/`) was extended on the 
 
 `op-approval-blocked` and its library `.agents/lib/op-approval/` run on Omarchy and macOS. The library's per-OS parts are in `.agents/lib/op-approval/platform/`, and the watchers that share it live in `packages/{common,omarchy,macos}/op-approval-watcher`. See `docs/op-approval.md`.
 
+## Warden
+
+`warden-access` tells agents how to ask for SSH access through Warden after a 1Password approval was missed. `op-approval-blocked` sends them there. It is shared, but only Omarchy has a package that sets Warden up. See `docs/warden.md`.
+
 ## Third-party skills
 
 Do not copy third-party skills manually. Import them from this package directory with the `skills` CLI so `skills-lock.json` records the upstream source:

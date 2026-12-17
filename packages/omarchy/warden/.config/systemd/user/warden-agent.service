@@ -1,0 +1,18 @@
+# An ssh-agent that holds only Warden's request-signing key. It stays apart
+# from the 1Password agent, which needs an approval for every use.
+# Does nothing until warden-setup has created the key. See docs/warden.md.
+[Unit]
+Description=ssh-agent for Warden's request-signing key
+ConditionPathExists=%h/.config/warden/signing-key
+
+[Service]
+Environment=SSH_AUTH_SOCK=%t/warden-agent.sock
+ExecStartPre=/usr/bin/rm -f %t/warden-agent.sock
+ExecStart=/usr/bin/ssh-agent -D -a %t/warden-agent.sock
+ExecStartPost=/usr/bin/sh -c 'for i in 1 2 3 4 5 6 7 8 9 10; do [ -S "$SSH_AUTH_SOCK" ] && break; sleep 0.2; done; exec /usr/bin/ssh-add -q %h/.config/warden/signing-key'
+Restart=on-failure
+RestartSec=2
+UMask=0077
+
+[Install]
+WantedBy=default.target

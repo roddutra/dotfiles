@@ -1,0 +1,63 @@
+# Warden: approve agents' SSH access from the phone
+
+[Warden](https://github.com/caldrin-dev/warden) lets a coding agent ask for SSH access, and Rod approves it with a passkey on his phone. The agent gets a certificate that expires by itself. It works while the computer is locked.
+
+**1Password comes first.** At the desk, nothing changes: agents use normal SSH and Rod approves the 1Password prompt. Warden is used only when that approval fails or times out, and only for accounts the Warden server offers.
+
+```text
+ssh -> 1Password prompt
+ ├─ approved: done, Warden is not involved
+ └─ failed or timed out -> op-approval-blocked skill
+     ├─ Warden offers the access -> request to Rod's phone -> approve -> agent connects
+     └─ it doesn't, or not SSH -> ntfy alert, agent waits for Rod
+```
+
+Rod gets one alert per failure, not two. After asking, the agent records the alert with `claim`, which keeps the approval watcher's fallback quiet. If he rejects a prompt at the desk within a few seconds, the agent asks in the chat and leaves his phone alone.
+
+Set up on Omarchy only. The server is not part of this repository.
+
+## What is tracked
+
+| File | Purpose |
+| --- | --- |
+| `packages/omarchy/warden/.local/bin/warden-setup` | Installs the pinned CLI, creates the signing key, starts its agent and signs in |
+| `packages/omarchy/warden/.config/systemd/user/warden-agent.service` | An `ssh-agent` holding only the signing key, at `$XDG_RUNTIME_DIR/warden-agent.sock` |
+| `packages/common/agents/.agents/skills/warden-access/` | How agents check, ask, connect and handle a refusal. Linked for Claude Code and Codex |
+| `packages/common/agents/.agents/skills/op-approval-blocked/` | Sends a blocked SSH step to Warden before falling back to an ntfy alert |
+
+Not tracked, because they belong to one machine or describe a private network:
+
+- `~/.config/warden/signing-key`: can ask for access, but cannot grant it. Never copy it to another machine.
+- `~/.config/warden/config.toml`: the server address, agent name and audience.
+- `~/.local/bin/warden`: the CLI.
+
+## Set up a new Omarchy machine
+
+1. Apply the packages with `./scripts/apply-dotfiles`.
+2. Run `warden-setup`. It prints the machine's public key.
+3. On the Warden server, register the key under a new agent name. One name per machine lets you revoke one without touching the others:
+
+   ```sh
+   warden-server agent add <agent> --server <server> --public-key '<public key>'
+   ```
+
+4. Sign in with the audience printed by step 3:
+
+   ```sh
+   warden-setup login <server> <agent> <audience>
+   ```
+
+5. Lock the screen, have an agent connect to an offered machine, let the 1Password prompt fail, and approve the Warden request on the phone.
+
+The phone needs no change. Its passkey and ntfy subscription belong to the server.
+
+## Update
+
+Keep the CLI on the same version as the server. After checking the release's signature, change `version` and `sha256` together in `warden-setup`, then run it on each machine. It refuses a download that doesn't match the hash.
+
+## Remove from a machine
+
+1. On the server: `warden-server agent revoke <agent>`.
+2. On the machine: `systemctl --user disable --now warden-agent`, then delete `~/.config/warden` and `~/.local/bin/warden`.
+
+Agents go back to ntfy alerts alone as soon as the `warden` command is gone.

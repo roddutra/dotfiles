@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Set up this machine to ask Warden for SSH access. See docs/warden.md.
+#
+# Usage:
+#   warden-setup                                  install the CLI, create the
+#                                                 signing key, start its agent
+#   warden-setup login <server> <agent> <audience>
+#                                                 sign in, once the owner has
+#                                                 registered the public key
+#
+# Safe to run again: it keeps an existing key and replaces the CLI only when
+# its version differs from the one pinned here.
+set -euo pipefail
+
+# The version the server runs. Change both lines together, after checking the
+# release: the hash is of the archive whose signature was verified.
+version=0.24.0
+sha256=69813bae603f7df27f823191be169aabf88d6705e659f15da0cd424bfe602e60
+
+bin="$HOME/.local/bin/warden"
+key="$HOME/.config/warden/signing-key"
+socket="${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}/warden-agent.sock"
+
+die() { echo "warden-setup: $*" >&2; exit 1; }
+
+install_cli() {
+  if [[ -x $bin && $("$bin" --version 2>/dev/null) == "warden $version" ]]; then
+    echo "CLI: warden $version is already installed."
+    return
+  fi
+  [[ $(uname -m) == x86_64 ]] || die "the pinned archive is for x86_64 only"
+  local name="warden-$version-linux-amd64" tmp
+  tmp=$(mktemp -d)
+  # shellcheck disable=SC2064
+  trap "rm -rf -- '$tmp'" EXIT
+  curl -fsSL -o "$tmp/cli.tar.gz" \
+    "https://github.com/caldrin-dev/warden/releases/download/v$version/$name.tar.gz"
+  echo "$sha256  $tmp/cli.tar.gz" | sha256sum --check --quiet \
+    || die "the download does not match the pinned hash, nothing installed"
+  tar -xzf "$tmp/cli.tar.gz" -C "$tmp" "$name/warden"
+  install -D -m 0755 "$tmp/$name/warden" "$bin"
+  echo "CLI: installed warden $version."
+}
+
+create_key() {
+  install -d -m 0700 "$(dirname -- "$key")"
+  if [[ -e $key ]]; then
+    echo "Key: keeping the existing one."
+  else
+    ssh-keygen -q -t ed25519 -N '' -C "warden agent $(uname -n)" -f "$key"
+    echo "Key: created."
+  fi
+}
+
+start_agent() {
+  systemctl --user daemon-reload
+  systemctl --user enable --quiet warden-agent.service
+  systemctl --user restart warden-agent.service
+  SSH_AUTH_SOCK=$socket ssh-add -T "$key.pub" \
+    || die "the agent does not hold the key: journalctl --user -u warden-agent"
+  echo "Agent: running."
+}
+
+case "${1:-}" in
+  '')
+    install_cli
+    create_key
+    start_agent
+    if [[ -e $HOME/.config/warden/config.toml ]]; then
+      "$bin" doctor
+    else
+      cat <<NEXT
+
+Next, register this public key on the Warden server (it is not secret):
+
+  $(cat "$key.pub")
+
+  warden-server agent add <agent> --server <server> --public-key '<the line above>'
+
+Then sign in with the audience that command prints:
+
+  warden-setup login <server> <agent> <audience>
+NEXT
+    fi
+    ;;
+  login)
+    (($# == 4)) || die "usage: warden-setup login <server> <agent> <audience>"
+    [[ -x $bin && -e $key.pub ]] || die "run warden-setup first"
+    "$bin" login --server "$2" --agent "$3" --audience "$4" \
+      --ssh-key "$key.pub" --ssh-agent-socket "$socket"
+    "$bin" doctor
+    ;;
+  *) die "unknown command: $1" ;;
+esac

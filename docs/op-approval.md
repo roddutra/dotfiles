@@ -2,6 +2,8 @@
 
 Coding agents stall silently when a 1Password approval goes unanswered: an SSH key use, an `op` CLI request, a mounted Environments `.env` read or an unlock. The prompt expires after about 60 seconds (or is cancelled earlier) and the command fails, or, for a `.env` read, returns an empty file. This feature tells Rod's phone that an approval was not given, so he can tell the agent to retry when he is back. It is not a race against the prompt. While it waits, the agent keeps doing independent work and never retries on its own.
 
+When the blocked step is SSH to an account that [Warden](warden.md) offers, the skill asks for approval through Warden instead of sending this alert. The alert covers everything else: other SSH accounts, git over SSH, the `op` CLI and Environments files.
+
 At most one push is sent per absence, however many approvals fail. Nothing is sent while Rod is at the machine. It runs on Omarchy and on macOS with the same behaviour.
 
 The design and its history are in [`docs/specs/1password-approval-alerts.md`](specs/1password-approval-alerts.md) (base) and [`docs/specs/1password-approval-alerts-macos.md`](specs/1password-approval-alerts-macos.md) (macOS, every approval type, shared core).
