@@ -87,4 +87,6 @@ The server, its policy and the full procedure live in Rod's private `proxmox-con
 3. **Say what will change** (the machine and account, or the key, its address and its methods), the risk and how to undo it. Wait for Rod's yes to that specific item.
 4. **Follow the runbook** through to its test, where Rod approves a real request on his phone, and its documentation step.
 
+**Shutting it all down.** If Rod wants a kill switch, or thinks Warden, its key or an agent is compromised, point him to `docs/runbooks/warden-emergency.md` in that repository. `scripts/warden-kill.sh` there removes Warden from every machine. Run it only when he tells you to; `--check` changes nothing and is safe at any time.
+
 If Rod says "add the one that just got blocked", take the machine and account, or the API, from the command that failed.

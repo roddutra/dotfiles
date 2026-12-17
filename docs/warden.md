@@ -59,6 +59,10 @@ Warden can cover SSH logins and API keys sent in an HTTPS header. It can't cover
 
 The server's policy and the full procedure are in the private `proxmox-configs` repository. Adding something there covers every machine that uses the same Warden.
 
+## Shut it down in an emergency
+
+In the private `proxmox-configs` repository, run `scripts/warden-kill.sh`. It stops the server, removes Warden from every machine and ends its open sessions. Ordinary 1Password logins keep working. Add `--check` to see what it would remove. `docs/runbooks/warden-emergency.md` there covers what to do from the phone.
+
 ## Update
 
 Keep the CLI on the same version as the server. After checking the release's signature, change `version` and `sha256` together in `warden-setup`, then run it on each machine. It refuses a download that doesn't match the hash.
