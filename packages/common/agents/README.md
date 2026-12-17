@@ -22,6 +22,10 @@ The `persona-panel` skill (`.agents/skills/persona-panel/`) was extended on the 
 
 `warden-access` tells agents how to ask for SSH access through Warden after a 1Password approval was missed, and how to add something new to it. `op-approval-blocked` sends them there. It is shared, but only Omarchy has a package that sets Warden up. See `docs/warden.md`.
 
+## Video production
+
+`video-production` is self-contained: it needs no other skill. It reads keys and preferences from `~/.config/video-production/config.env`, which is per machine and not in this repository. The HyperFrames and Remotion agent docs are not vendored here, because they are large, change weekly and the Remotion set has no redistribution licence. `scripts/engines.py install` fetches them into `~/.local/share/video-production/engines` on each machine. Its key-handling tests are in `tests/test_video_production_keys.py`.
+
 ## Third-party skills
 
 Do not copy third-party skills manually. Import them from this package directory with the `skills` CLI so `skills-lock.json` records the upstream source:
