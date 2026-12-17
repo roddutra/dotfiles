@@ -55,7 +55,7 @@ The phone needs no change. Its passkey and ntfy subscription belong to the serve
 
 Ask an agent on any machine, in any project: "add SSH to `<machine>` to Warden" or "add the `<service>` API key to Warden". After a missed approval, "add the one that just got blocked" is enough. The `warden-access` skill takes it from there. It states what will change and waits for a yes, then finishes with a test approval on the phone.
 
-Warden can cover SSH logins and API keys sent in an HTTPS header. It can't cover website logins, database passwords, `op read`, `op run` or 1Password `.env` files. Work API keys and passwords stay off it. Work machines can be added, limited to the computer the agents run on; the runbook says which ones stay on 1Password.
+Warden can cover SSH logins and API keys sent in an HTTPS header. It can't cover website logins, database passwords, `op read`, `op run` or 1Password `.env` files. Work API keys and passwords stay off it. Work machines can be added, limited to the computer the agents run on.
 
 The server's policy and the full procedure are in the private `proxmox-configs` repository. Adding something there covers every machine that uses the same Warden.
 

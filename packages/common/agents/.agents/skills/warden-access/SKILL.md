@@ -35,6 +35,7 @@ An `api` request is read-only unless you name more, such as `--methods POST`.
 - Don't pipe it. It prints a fingerprint in words: tell Rod the words, so he can compare them on his phone.
 - Ask right before you need it, for the shortest time that covers the work, at most 1 hour.
 - The goal is all Rod sees when deciding. State what you will do and why, truthfully, in one line with nothing secret.
+- Ask for the machine you need, not the virtualisation host it runs on, when both are offered. An approval for the host reaches everything on it.
 - Never ask Rod to choose "Always approve".
 - A computer can have one open request at a time. If another session's request is pending, do other work and try again after it ends. Don't cancel it.
 
@@ -62,6 +63,8 @@ scp -F "$file" <local> <target>:<path>
 
 Never include that output in `~/.ssh/config`.
 
+If this computer can't reach the machine directly but another offered machine can, request both, one after the other, and tell Rod why there are two. Then add `-o ProxyCommand='warden ssh <other> -- nc %h %p'` to the `ssh -F` or `scp -F` command. Warden allows no port or agent forwarding, so `-J` doesn't work.
+
 When the work is done, run `warden revoke <grant>` for the grant you created. Close any open session too, because expiry and revocation stop new logins only.
 
 ## 4. When you don't get access
@@ -80,7 +83,7 @@ When the work is done, run `warden revoke <grant>` for the grant you created. Cl
 The server, its policy and the full procedure live in Rod's private `proxmox-configs` repository, in `docs/runbooks/warden-add-access.md`. **Follow that runbook; don't improvise from this summary.**
 
 1. **Find the repository.** Look for a `proxmox-configs` clone under `~/Projects` and `~/Developer`. If there is none, clone `roddutra/proxmox-configs` with `gh`. Pull first, read its `AGENTS.md`, and leave any uncommitted work there alone.
-2. **Check Warden can cover it.** It can cover SSH to Rod's own machines and, under the runbook's extra rules, his work machines. It can also cover personal API keys sent in an HTTPS header. It can't cover website logins, database passwords, `op read`, `op run`, 1Password `.env` files or Git over SSH. Work API keys and passwords never go on this Warden, and some work machines stay on 1Password. If it can't be covered, tell Rod plainly and stop.
+2. **Check Warden can cover it.** It can cover SSH to Rod's own machines and, under the runbook's extra rules, his work machines. It can also cover personal API keys sent in an HTTPS header. It can't cover website logins, database passwords, `op read`, `op run`, 1Password `.env` files or Git over SSH. Work API keys and passwords never go on this Warden, even though work machines can. If it can't be covered, tell Rod plainly and stop.
 3. **Say what will change** (the machine and account, or the key, its address and its methods), the risk and how to undo it. Wait for Rod's yes to that specific item.
 4. **Follow the runbook** through to its test, where Rod approves a real request on his phone, and its documentation step.
 
