@@ -43,3 +43,7 @@ case ":$PATH:" in
   *) export PATH="$PNPM_HOME/bin:$PATH" ;;
 esac
 # pnpm end
+
+# Lerd
+export PATH="$HOME/.local/share/lerd/bin:$PATH"
+[ ! -f "$HOME/.cargo/env" ] || . "$HOME/.cargo/env"
