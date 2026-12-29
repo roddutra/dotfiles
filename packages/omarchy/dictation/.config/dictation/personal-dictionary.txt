@@ -16,6 +16,7 @@ Dutra
 FreeCAD
 Groq
 Qwen
+HammerTech
 Immi
 Joust
 Kimai
@@ -27,9 +28,12 @@ n8n
 Nudge
 Omarchy
 OpenClaw
+Plane
 PRD
 Procore
+QA Claire
 R2MD
+SA Tess
 Slidev
 SOUL.md
 TomoBroker
