@@ -114,6 +114,7 @@ Oh My Posh configuration lives under `packages/common/ohmyposh/` and is applied 
 - `pnpm`
 - `screen-relay`
 - `tmux`
+- `warden`
 - `zed`
 
 ### macOS
@@ -125,6 +126,7 @@ Oh My Posh configuration lives under `packages/common/ohmyposh/` and is applied 
 - `raycast-scripts`
 - `screen-relay`
 - `upsnap`
+- `warden`
 - `zsh`
 
 ### Omarchy

@@ -1,0 +1,30 @@
+#!/bin/bash
+# An ssh-agent that holds only Warden's request-signing key. It stays apart
+# from the 1Password agent, which needs an approval for every use and refuses
+# to sign while the Mac is locked. Run by the LaunchAgent local.warden-agent.
+# Does nothing until warden-setup has created the key. See docs/warden.md.
+set -euo pipefail
+umask 077
+
+key="$HOME/.config/warden/signing-key"
+# Not in the per-user temporary directory, which macOS clears of old files.
+socket="$HOME/.config/warden/agent.sock"
+
+# A clean exit, so launchd leaves the job stopped.
+[[ -e $key ]] || exit 0
+
+rm -f "$socket"
+/usr/bin/ssh-agent -D -a "$socket" >/dev/null &
+agent=$!
+trap 'kill "$agent" 2>/dev/null || true; rm -f "$socket"' EXIT
+trap 'exit 143' TERM INT HUP
+
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  [[ -S $socket ]] && break
+  sleep 0.2
+done
+SSH_AUTH_SOCK=$socket /usr/bin/ssh-add -q "$key"
+
+wait "$agent"
+# The agent should never stop by itself: fail, so launchd starts it again.
+exit 1

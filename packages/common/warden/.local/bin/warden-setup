@@ -9,36 +9,61 @@
 #                                                 registered the public key
 #
 # Safe to run again: it keeps an existing key and replaces the CLI only when
-# its version differs from the one pinned here.
+# its version differs from the one pinned here. Runs under macOS's bash 3.2.
 set -euo pipefail
 
-# The version the server runs. Change both lines together, after checking the
-# release: the hash is of the archive whose signature was verified.
+# The version the server runs. Change it together with both hashes, after
+# checking the release: each hash is of an archive whose signature was verified.
 version=0.24.0
-sha256=69813bae603f7df27f823191be169aabf88d6705e659f15da0cd424bfe602e60
+sha256_linux_amd64=69813bae603f7df27f823191be169aabf88d6705e659f15da0cd424bfe602e60
+sha256_macos_arm64=5d68888fb6999acc1960c7cdc2a68fb057ea26bde1d0ba2307735f5d66067e30
 
 bin="$HOME/.local/bin/warden"
 key="$HOME/.config/warden/signing-key"
-socket="${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}/warden-agent.sock"
 
 die() { echo "warden-setup: $*" >&2; exit 1; }
+
+case "$(uname -s)-$(uname -m)" in
+  Linux-x86_64)
+    platform=linux-amd64
+    sha256=$sha256_linux_amd64
+    socket="${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}/warden-agent.sock"
+    agent_logs="journalctl --user -u warden-agent"
+    ;;
+  Darwin-arm64)
+    platform=macos-arm64
+    sha256=$sha256_macos_arm64
+    # The path packages/macos/warden/.local/bin/warden-agent uses.
+    socket="$HOME/.config/warden/agent.sock"
+    agent_logs="$HOME/Library/Logs/warden-agent.log"
+    ;;
+  *) die "no pinned archive for $(uname -s) on $(uname -m)" ;;
+esac
+
+file_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1"
+  else
+    shasum -a 256 "$1"
+  fi | cut -d ' ' -f 1
+}
 
 install_cli() {
   if [[ -x $bin && $("$bin" --version 2>/dev/null) == "warden $version" ]]; then
     echo "CLI: warden $version is already installed."
     return
   fi
-  [[ $(uname -m) == x86_64 ]] || die "the pinned archive is for x86_64 only"
-  local name="warden-$version-linux-amd64" tmp
+  local name="warden-$version-$platform" tmp
   tmp=$(mktemp -d)
   # shellcheck disable=SC2064
   trap "rm -rf -- '$tmp'" EXIT
   curl -fsSL -o "$tmp/cli.tar.gz" \
     "https://github.com/caldrin-dev/warden/releases/download/v$version/$name.tar.gz"
-  echo "$sha256  $tmp/cli.tar.gz" | sha256sum --check --quiet \
+  [[ $(file_sha256 "$tmp/cli.tar.gz") == "$sha256" ]] \
     || die "the download does not match the pinned hash, nothing installed"
   tar -xzf "$tmp/cli.tar.gz" -C "$tmp" "$name/warden"
-  install -D -m 0755 "$tmp/$name/warden" "$bin"
+  mkdir -p "$(dirname -- "$bin")"
+  install -m 0755 "$tmp/$name/warden" "$bin"
   echo "CLI: installed warden $version."
 }
 
@@ -53,12 +78,30 @@ create_key() {
 }
 
 start_agent() {
-  systemctl --user daemon-reload
-  systemctl --user enable --quiet warden-agent.service
-  systemctl --user restart warden-agent.service
-  SSH_AUTH_SOCK=$socket ssh-add -T "$key.pub" \
-    || die "the agent does not hold the key: journalctl --user -u warden-agent"
-  echo "Agent: running."
+  if [[ $platform == macos-* ]]; then
+    local label=local.warden-agent
+    local plist="$HOME/Library/LaunchAgents/$label.plist"
+    [[ -e $plist ]] || die "$plist is missing: run ./scripts/apply-dotfiles"
+    if launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then
+      launchctl kickstart -k "gui/$(id -u)/$label"
+    else
+      launchctl bootstrap "gui/$(id -u)" "$plist"
+    fi
+  else
+    systemctl --user daemon-reload
+    systemctl --user enable --quiet warden-agent.service
+    systemctl --user restart warden-agent.service
+  fi
+  # launchctl returns before the agent has loaded the key.
+  local _
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if SSH_AUTH_SOCK=$socket ssh-add -T "$key.pub" 2>/dev/null; then
+      echo "Agent: running."
+      return
+    fi
+    sleep 0.5
+  done
+  die "the agent does not hold the key: $agent_logs"
 }
 
 case "${1:-}" in

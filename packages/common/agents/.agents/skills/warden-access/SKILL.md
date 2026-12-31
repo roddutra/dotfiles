@@ -18,6 +18,8 @@ warden status    # live grants and pending requests; asks no one
 
 Target names can differ from SSH aliases. Compare the address with `ssh -G <alias> | grep '^hostname'`.
 
+`warden list` shows the same machines on every computer, but **work machines accept Warden only from the computers they were set up for**. On a Mac, treat them as not covered unless `docs/security.md` in `proxmox-configs` lists that Mac.
+
 If nothing on offer can do the work, go back to `op-approval-blocked` and carry on from its `notify` step. Tell Rod in the chat that Warden doesn't cover it, and that he can ask you to add it.
 
 Reuse a live grant only if your own request in this session created it.

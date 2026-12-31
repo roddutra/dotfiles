@@ -231,9 +231,9 @@ From the repository root, on each platform:
 
 ```sh
 python3 -m unittest discover -s packages/common/agents/tests -p 'test_op_approval.py'
-node --test packages/common/op-approval-watcher/tests/
-node --test packages/omarchy/op-approval-watcher/tests/   # Omarchy
-node --test packages/macos/op-approval-watcher/tests/     # macOS
+node --test 'packages/common/op-approval-watcher/tests/*.test.js'
+node --test 'packages/omarchy/op-approval-watcher/tests/*.test.js'   # Omarchy
+node --test 'packages/macos/op-approval-watcher/tests/*.test.js'     # macOS
 ```
 
 `shellcheck` runs through `uvx` (`SC1091` only notes that `common.sh` is sourced at runtime):

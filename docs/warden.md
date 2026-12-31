@@ -14,14 +14,15 @@ ssh -> 1Password prompt
 
 Rod gets one alert per failure, not two. After asking, the agent records the alert with `claim`, which keeps the approval watcher's fallback quiet. If he rejects a prompt at the desk within a few seconds, the agent asks in the chat and leaves his phone alone.
 
-Set up on Omarchy only. The server is not part of this repository.
+It runs on Omarchy and on Apple silicon Macs. The server is not part of this repository.
 
 ## What is tracked
 
 | File | Purpose |
 | --- | --- |
-| `packages/omarchy/warden/.local/bin/warden-setup` | Installs the pinned CLI, creates the signing key, starts its agent and signs in |
+| `packages/common/warden/.local/bin/warden-setup` | Installs the pinned CLI, creates the signing key, starts its agent and signs in |
 | `packages/omarchy/warden/.config/systemd/user/warden-agent.service` | An `ssh-agent` holding only the signing key, at `$XDG_RUNTIME_DIR/warden-agent.sock` |
+| `packages/macos/warden/` | The same agent on macOS: the LaunchAgent `local.warden-agent` and its wrapper, at `~/.config/warden/agent.sock` |
 | `packages/common/agents/.agents/skills/warden-access/` | How agents check, ask, connect and handle a refusal. Linked for Claude Code and Codex |
 | `packages/common/agents/.agents/skills/op-approval-blocked/` | Sends a blocked SSH step to Warden before falling back to an ntfy alert |
 
@@ -31,7 +32,7 @@ Not tracked, because they belong to one machine or describe a private network:
 - `~/.config/warden/config.toml`: the server address, agent name and audience.
 - `~/.local/bin/warden`: the CLI.
 
-## Set up a new Omarchy machine
+## Set up a new machine
 
 1. Apply the packages with `./scripts/apply-dotfiles`.
 2. Run `warden-setup`. It prints the machine's public key.
@@ -51,6 +52,13 @@ Not tracked, because they belong to one machine or describe a private network:
 
 The phone needs no change. Its passkey and ntfy subscription belong to the server.
 
+### On a Mac
+
+- **It must reach the Warden server**, which is on the home LAN. Away from home, connect to the homelab tailnet. On the work tailnet it can't ask.
+- **Work machines aren't covered from a Mac.** `warden list` shows them, but they accept certificates only from the computers they were set up for. The `proxmox-configs` repository lists those in `docs/security.md`.
+- **A sleeping Mac can't ask either.** A locked one can, because the signing key is a plain file. Keys in the Secure Enclave and in 1Password refuse to sign while the Mac is locked.
+- The agent's errors go to `~/Library/Logs/warden-agent.log`. After editing the plist, run `launchctl bootout gui/$(id -u)/local.warden-agent`, then `warden-setup`.
+
 ## Cover something new
 
 Ask an agent on any machine, in any project: "add SSH to `<machine>` to Warden" or "add the `<service>` API key to Warden". After a missed approval, "add the one that just got blocked" is enough. The `warden-access` skill takes it from there. It states what will change and waits for a yes, then finishes with a test approval on the phone.
@@ -65,11 +73,13 @@ In the private `proxmox-configs` repository, run `scripts/warden-kill.sh`. It st
 
 ## Update
 
-Keep the CLI on the same version as the server. After checking the release's signature, change `version` and `sha256` together in `warden-setup`, then run it on each machine. It refuses a download that doesn't match the hash.
+Keep the CLI on the same version as the server. After checking the release's signature, change `version` and both hashes together in `warden-setup`, then run it on each machine. It refuses a download that doesn't match the hash.
 
 ## Remove from a machine
 
 1. On the server: `warden-server agent revoke <agent>`.
-2. On the machine: `systemctl --user disable --now warden-agent`, then delete `~/.config/warden` and `~/.local/bin/warden`.
+2. On the machine, stop the agent, then delete `~/.config/warden` and `~/.local/bin/warden`:
+   - **Omarchy:** `systemctl --user disable --now warden-agent`
+   - **macOS:** `launchctl bootout gui/$(id -u)/local.warden-agent`
 
 Agents go back to ntfy alerts alone as soon as the `warden` command is gone.

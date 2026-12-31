@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- ssh-agent for Warden's request-signing key. See docs/warden.md.
+     launchd does not expand ~ or $HOME in paths, so a shell finds the
+     wrapper and the log in the user's home. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.warden-agent</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>exec "$HOME/.local/bin/warden-agent" 2>>"$HOME/Library/Logs/warden-agent.log"</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>LimitLoadToSessionType</key>
+  <string>Aqua</string>
+  <key>Umask</key>
+  <integer>63</integer>
+</dict>
+</plist>
