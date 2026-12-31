@@ -31,6 +31,7 @@ Every watcher decision lives in two shared files, `Engine.js` (episodes, outcome
 | --- | --- | --- |
 | Host | Quickshell (`shell.qml`), systemd user unit | Swift with JavaScriptCore, LaunchAgent |
 | Approval windows | Hyprland window events; class `com.onepassword.OnePassword`, title exactly `1Password` | Window list: a new 1Password window at layer 101, 400 wide (the system Touch ID dialog would also count right after 1Password logs an unlock request, but see the log row) |
+| Requests while locked | Not used: the window still appears | A client connected to 1Password's SSH agent, or an `op` command with no child process, polled every second (see [below](#macos-while-locked)) |
 | Input | `IdleMonitor`, 5 s | HID idle time, polled every 250 ms |
 | Lock | `omarchy-hyprland-session-locked` | Session dictionary and lock notifications |
 | Session | `hyprctl version` (lost: exit and restart) | On the console or not |
@@ -49,6 +50,14 @@ Neither host needs a privacy permission.
 - expiries and cancellations are still caught by the lifetime and no-input rules
 
 The watcher logs once that the log is not readable. A separate fixed-function log reader with its own grant could restore the first two if they turn out to matter.
+
+#### macOS while locked
+
+A locked Mac shows no approval window for SSH: 1Password holds the request for about 60 seconds and then fails it (seen with 1Password 8.12.50 on macOS 27.0.1, 31 December 2026; earlier versions showed one). An `op` prompt still has its window. While the screen is locked, the watcher therefore also treats a waiting request as an approval:
+
+- It ignores a request that ends within 10 s, which is normal for SSH that needed no approval.
+- It drops one that waits more than 15 s past `watcher.expired_min_seconds`, because a client that holds its connection open isn't waiting for a prompt.
+- It can't see an Environments `.env` read as a request, so it detects one only if 1Password shows its window. That hasn't been tested on a locked Mac with this version.
 
 ### When an approval counts as not given
 
@@ -273,7 +282,7 @@ It prints `{"result":"sent",...}`, `not_configured` with a reason, or `failed` w
 
 ### No fallback from the watcher
 
-The log names every candidate window that was not an approval, with the reason but not its title, and every episode's outcome with its reason. No fallback is sent when:
+The log names every candidate that was not an approval, with the reason but not its title, and every episode's outcome with its reason. No fallback is sent when:
 
 - the episode was answered (input while it was open, before 59 s, with no timeout or cancellation logged)
 - Rod was present when it closed, or at any point during the grace period

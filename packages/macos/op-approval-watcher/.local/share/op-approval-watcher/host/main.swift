@@ -5,8 +5,9 @@
 // it observes into engine events and carries out the effects the engine
 // returns. It decides nothing itself: see Engine.js for the event and effect
 // contract. Every signal comes from public APIs that need no privacy
-// permission: the window list without titles, HID idle time, the session
-// dictionary, workspace notifications and 1Password's log file.
+// permission: the window list without titles, the processes waiting on
+// 1Password, HID idle time, the session dictionary, workspace notifications
+// and 1Password's log file.
 import AppKit
 import CoreGraphics
 import Darwin
@@ -45,6 +46,7 @@ let home = env["HOME"] ?? NSHomeDirectory()
 let watcherDir = env["OP_APPROVAL_WATCHER_DIR"] ?? home + "/.local/share/op-approval-watcher"
 let libDir = env["OP_APPROVAL_LIB"] ?? home + "/.agents/lib/op-approval"
 let configFile = (env["XDG_CONFIG_HOME"] ?? home + "/.config") + "/op-approval/config.json"
+let onePasswordAgent = home + "/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
 let onePasswordLog = home + "/Library/Group Containers/2BUA8C4S2C.com.1password/Library/Application Support/1Password/Data/logs/1Password_rCURRENT.log"
 
 // Same rule as common.sh: the per-user temporary directory, never $TMPDIR.
@@ -162,6 +164,16 @@ func listWindows() -> [WindowInfo] {
     }
 }
 
+// Requests that may be waiting for 1Password: key -> approval type.
+func listRequests() -> [String: String] {
+    var found: [String: String] = [:]
+    for app in NSRunningApplication.runningApplications(withBundleIdentifier: "com.1password.1password") {
+        for client in connectedClients(of: app.processIdentifier, at: onePasswordAgent) { found["ssh:" + client] = "ssh" }
+    }
+    for pid in waitingOpCommands(userProcesses()) { found["op:" + pid] = "op-cli" }
+    return found
+}
+
 func hidIdleSeconds() -> Double {
     CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: ~0)!)
 }
@@ -188,6 +200,20 @@ func checkConfig() {
     guard stamp != lastConfigStamp else { return }
     lastConfigStamp = stamp
     send(["type": "config", "text": textOrNull(configFile)])
+}
+
+// Once a second: only how long a request waits matters, not its exact times.
+func pollRequests() {
+    let now = nowMs()
+    let open = listRequests()
+    for key in requests.keys.sorted() where open[key] == nil {
+        send(["type": "candidate_closed", "key": key, "closedAtMs": now])
+    }
+    for key in open.keys.sorted() where requests[key] == nil {
+        send(["type": "candidate_open", "key": key, "openedAtMs": now, "reconciled": false,
+              "source": "request", "kind": open[key]!])
+    }
+    requests = open
 }
 
 // Input first: a click that answers a prompt is then seen before its close.
@@ -222,6 +248,9 @@ func poll() {
 }
 
 var logReadable = true
+// The requests of the last poll. Those already waiting at start have an
+// unknown age, so they are never reported.
+var requests: [String: String] = [:]
 
 // ---------------------------------------------------------------------------
 // Effects
@@ -271,6 +300,7 @@ func apply(_ effect: [String: Any]) {
 func observe(_ what: String, key: String?) -> Any {
     switch what {
     case "candidate":
+        if let key = key, requests[key] != nil { return ["confirmed": true, "reason": "request still waiting"] }
         let w = key.flatMap { Int($0) }.flatMap { windows.current[$0] }
         let source = w.map { classify($0) ?? "" } ?? ""
         let result = policy("macConfirm", [source, w.map(windowArg) ?? NSNull()])
@@ -397,6 +427,7 @@ let runId = String((0..<4).map { _ in "abcdefghijklmnopqrstuvwxyz0123456789".ran
 
 // The first poll records the windows open at start, which are never new.
 _ = windows.update(listWindows(), classify: classify)
+requests = listRequests()
 _ = logFollower.poll()
 
 send([
@@ -411,6 +442,7 @@ send([
 Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in poll() }
 Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
     checkConfig()
+    pollRequests()
     send(["type": "tick"])
 }
 RunLoop.main.run()

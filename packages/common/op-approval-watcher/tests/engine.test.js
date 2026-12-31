@@ -390,6 +390,45 @@ test("a window the platform rejects never becomes an episode", () => {
     assert.equal(h.helpers("claim").length, 0);
 });
 
+// 31 December 2026, 1Password 8.12.50: a locked Mac shows no approval window
+// for SSH. The waiting request is the only sign of the prompt.
+const REQUEST = { source: "request", kind: "ssh" };
+
+test("a request left waiting on a locked Mac that shows no window sends one fallback", () => {
+    const h = awayHost({ lock: "locked" });
+    h.open(PROMPT, "ssh:1", REQUEST).close(PROMPT + 60_500, "ssh:1").until(PROMPT + 60_500 + GRACE + 2_000);
+    assertOneFallback(h, "ssh", { ...IDENTITY, process: "ssh" });
+});
+
+test("a locked op prompt seen both as a window and as a request still names its one requester", () => {
+    const h = awayHost({ lock: "locked", requesters: OP });
+    h.open(PROMPT, "w1").open(PROMPT + 100, "op:4343", { source: "request", kind: "op-cli" })
+        .close(PROMPT + 60_000, "w1").close(PROMPT + 60_100, "op:4343").until(PROMPT + 60_100 + GRACE + 2_000);
+    assertOneFallback(h, "op-cli", { ...IDENTITY, process: "op" });
+});
+
+test("a request only counts while the Mac is locked: otherwise the approval window decides", () => {
+    const h = awayHost();
+    h.open(PROMPT, "ssh:1", REQUEST).close(PROMPT + 60_500, "ssh:1").until(PROMPT + 60_500 + GRACE + 2_000);
+    assert.equal(h.helpers("claim").length, 0);
+});
+
+test("a locked Mac's requests that are shorter or longer than any prompt send nothing", () => {
+    for (const held of [3_000, 600_000]) {
+        const h = awayHost({ lock: "locked" });
+        h.open(PROMPT, "ssh:1", REQUEST).close(PROMPT + held, "ssh:1").until(PROMPT + held + GRACE + 2_000);
+        assert.equal(h.helpers("claim").length, 0, held + " ms");
+    }
+});
+
+test("a client that keeps its connection open does not hold back the fallback for a real prompt", () => {
+    const h = awayHost({ lock: "locked" });
+    const expired = PROMPT + 5_000 + 60_500;
+    h.open(PROMPT, "ssh:held", REQUEST).open(PROMPT + 5_000, "ssh:1", REQUEST).close(expired, "ssh:1")
+        .until(expired + GRACE + 30_000);
+    assert.equal(h.fallbacks().length, 1);
+});
+
 test("sleep during the grace period cancels the fallback", () => {
     const h = awayHost();
     h.open(PROMPT, "w1").close(PROMPT + 60_000, "w1").at(PROMPT + 90_000, { type: "sleep" });

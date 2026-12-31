@@ -718,6 +718,16 @@ Where the build refines the design above:
   type. A separate fixed-function log reader with its own grant (own
   LaunchAgent, no child processes, hardened runtime, never rebuilt
   automatically) would restore both if they turn out to matter.
+- **Requests as candidates while locked (31 December 2026).** With 1Password
+  8.12.50 on macOS 27.0.1, two SSH prompts on a locked Mac expired after 60 s
+  with no 1Password window in the window list and nothing about them in the
+  unified log, so approval detection by window missed them. A locked `op`
+  prompt and unlocked prompts still have the window. While locked, `candidate_open` therefore also takes
+  source `request`, from the connections 1Password's process holds on its agent
+  socket and from `op` processes. Unlike a window, a request may need no
+  approval, so `Policy.js` bounds how long it must wait. A prompt seen both
+  ways is one episode with one requester. Environments reads can't be seen as
+  requests.
 - **launchd sets `SSH_AUTH_SOCK`** to Apple's own agent, so `requesters`
   usually considers two socket paths; it passes them to awk through the
   environment, since macOS awk rejects a newline in `-v`.

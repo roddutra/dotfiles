@@ -60,6 +60,41 @@ do {
     check(t.update([quickAccess], classify: source) == [.closed(key: 40)], "reports the adopted window's close")
 }
 
+// Requests: a client counts while it is connected to the served socket, and
+// the listening socket itself does not.
+do {
+    let path = NSTemporaryDirectory() + "opa-\(getpid()).sock"
+    defer { unlink(path) }
+    var address = sockaddr_un()
+    address.sun_family = sa_family_t(AF_UNIX)
+    withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: path.utf8) }
+    let length = socklen_t(MemoryLayout<sockaddr_un>.size)
+    func with(_ call: (UnsafePointer<sockaddr>) -> Int32) -> Int32 {
+        withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1, call) }
+    }
+    let server = socket(AF_UNIX, SOCK_STREAM, 0)
+    check(with { bind(server, $0, length) } == 0 && listen(server, 4) == 0, "test socket")
+    check(connectedClients(of: getpid(), at: path).isEmpty, "no clients yet")
+    let client = socket(AF_UNIX, SOCK_STREAM, 0)
+    check(with { connect(client, $0, length) } == 0, "test client")
+    let accepted = accept(server, nil, nil)
+    let seen = connectedClients(of: getpid(), at: path)
+    check(seen.count == 1, "one waiting client")
+    check(connectedClients(of: getpid(), at: path) == seen, "the same client keeps its identity")
+    check(connectedClients(of: getpid(), at: path + "x").isEmpty, "other sockets are ignored")
+    close(client)
+    close(accepted)
+    check(connectedClients(of: getpid(), at: path).isEmpty, "gone once it disconnects")
+}
+
+// op: only a command with no child can be waiting; the daemon never is.
+do {
+    let list = [ProcessEntry(pid: 10, parent: 1, name: "op"), ProcessEntry(pid: 20, parent: 5, name: "op"),
+                ProcessEntry(pid: 30, parent: 5, name: "op"), ProcessEntry(pid: 31, parent: 30, name: "node")]
+    check(waitingOpCommands(list) == ["20"], "the daemon and an approved op run are not waiting")
+    check(userProcesses().contains { $0.pid == getpid() && $0.parent == getppid() }, "reads this process")
+}
+
 // Input: a 5 s monitor over HID idle seconds.
 do {
     let m = InputMonitor()

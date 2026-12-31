@@ -1,7 +1,8 @@
 // Translation of macOS signals into engine events: window list changes,
-// HID idle readings and 1Password log lines. No decisions: which windows can
+// waiting requests, HID idle readings and 1Password log lines. No decisions: which windows can
 // be approvals and when one is confirmed come from Policy.js, passed in as
 // `classify`. Free of AppKit so the tests compile it on its own.
+import Darwin
 import Foundation
 
 struct WindowInfo: Equatable {
@@ -70,6 +71,62 @@ final class WindowTracker {
         }
         return found
     }
+}
+
+// Connections to a Unix socket that a process serves at `path`, as stable
+// identities. A client of 1Password's SSH agent stays connected while its
+// request waits for approval.
+func connectedClients(of pid: pid_t, at path: String) -> Set<String> {
+    let entry = MemoryLayout<proc_fdinfo>.stride
+    let size = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
+    guard size > 0 else { return [] }
+    // Room for descriptors opened between the two calls.
+    var fds = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(size) / entry + 32)
+    let used = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &fds, Int32(fds.count * entry))
+    guard used > 0 else { return [] }
+    var clients: Set<String> = []
+    for fd in fds.prefix(Int(used) / entry) where fd.proc_fdtype == UInt32(PROX_FDTYPE_SOCKET) {
+        var info = socket_fdinfo()
+        guard proc_pidfdinfo(pid, fd.proc_fd, PROC_PIDFDSOCKETINFO, &info, Int32(MemoryLayout<socket_fdinfo>.size)) > 0,
+              info.psi.soi_family == AF_UNIX else { continue }
+        let socket = info.psi.soi_proto.pri_un
+        // The listening socket has the path but no peer.
+        guard socket.unsi_conn_so != 0 else { continue }
+        let bound = withUnsafeBytes(of: socket.unsi_addr) { raw -> String in
+            let start = MemoryLayout<sockaddr_un>.offset(of: \sockaddr_un.sun_path)!
+            return String(decoding: raw[start..<MemoryLayout<sockaddr_un>.size].prefix { $0 != 0 }, as: UTF8.self)
+        }
+        if bound == path { clients.insert(String(socket.unsi_conn_so, radix: 16)) }
+    }
+    return clients
+}
+
+struct ProcessEntry {
+    let pid: pid_t
+    let parent: pid_t
+    let name: String
+}
+
+func userProcesses() -> [ProcessEntry] {
+    var mib = [CTL_KERN, KERN_PROC, KERN_PROC_UID, Int32(bitPattern: getuid())]
+    var size = 0
+    guard sysctl(&mib, 4, nil, &size, nil, 0) == 0, size > 0 else { return [] }
+    let entry = MemoryLayout<kinfo_proc>.stride
+    var list = [kinfo_proc](repeating: kinfo_proc(), count: size / entry + 32)
+    size = list.count * entry
+    guard sysctl(&mib, 4, &list, &size, nil, 0) == 0 else { return [] }
+    return list.prefix(size / entry).map { p in
+        let name = withUnsafeBytes(of: p.kp_proc.p_comm) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        return ProcessEntry(pid: p.kp_proc.p_pid, parent: p.kp_eproc.e_ppid, name: name)
+    }
+}
+
+// `op` commands that may be waiting for an approval: not the op daemon
+// (parent PID 1), and not one that has started a child, because `op run`
+// does that only once it is approved.
+func waitingOpCommands(_ processes: [ProcessEntry]) -> Set<String> {
+    let parents = Set(processes.map { $0.parent })
+    return Set(processes.filter { $0.name == "op" && $0.parent != 1 && !parents.contains($0.pid) }.map { String($0.pid) })
 }
 
 enum InputEvent: Equatable {

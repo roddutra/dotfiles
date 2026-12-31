@@ -229,11 +229,29 @@ function mergeKind(current, next) {
 //   covered     input observations were valid for the whole lifetime
 //   inputSeen   raw input (before the synthetic-activity filter) after it
 //               opened and at or before it closed
+//   request     seen as a request left waiting, not as a window
 // Not given when any of: a timeout or cancellation was logged, it lasted at
 // least expired_min_seconds, or input was observed throughout and none came.
+// A request can also be one that needed no approval, so it counts only when it
+// waited at least REQUEST_MIN_MS.
+//
+// macOS shows no approval window for SSH while the screen is locked
+// (1Password 8.12.50), so there the request itself is a candidate. A display that turns
+// off can cancel a prompt after about 20 s.
+var REQUEST_MIN_MS = 10000;
+// How long after expired_min_seconds a request must have ended: a client that
+// waits longer is not waiting for a prompt.
+var REQUEST_SLACK_MS = 15000;
+
+function requestMaxMs(config) {
+    return config.watcher.expired_min_seconds * 1000 + REQUEST_SLACK_MS;
+}
+
 function classifyEpisode(facts, config) {
     if (facts.reconciled) return { outcome: "reconciled", reason: "already open at start" };
     if (facts.signal) return { outcome: "not_given", reason: "1Password logged a " + (facts.signal === "timeout" ? "timeout" : "cancellation") };
+    if (facts.request && facts.lifetimeMs < REQUEST_MIN_MS)
+        return { outcome: "answered", reason: "request finished within " + REQUEST_MIN_MS / 1000 + " s" };
     if (facts.lifetimeMs >= config.watcher.expired_min_seconds * 1000)
         return { outcome: "not_given", reason: "open for " + Math.floor(facts.lifetimeMs / 1000) + " s" };
     if (facts.covered && !facts.inputSeen) return { outcome: "not_given", reason: "no input while open" };
@@ -617,6 +635,7 @@ var POLICY = {
     requesterOutcome: requesterOutcome,
     kindRank: kindRank,
     mergeKind: mergeKind,
+    requestMaxMs: requestMaxMs,
     classifyEpisode: classifyEpisode,
     classifyGroup: classifyGroup,
     activityReset: activityReset,

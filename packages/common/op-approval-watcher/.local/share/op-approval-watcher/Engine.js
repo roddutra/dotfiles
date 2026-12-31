@@ -19,6 +19,8 @@
 //   sleep, wake
 //   log_line {line}               new line of 1Password's log
 //   candidate_open {key, openedAtMs, reconciled, source, kind}
+//                                 source "request": a process waiting on
+//                                 1Password, used only while locked
 //   candidate_closed {key, closedAtMs}
 //   helper_done {id, code, output}
 //   observed {id, result}
@@ -477,6 +479,8 @@ function createEngine(P) {
     function openCandidate(ctx, e) {
         var s = ctx.s;
         var key = String(e.key);
+        // Unlocked, prompts have a window and most requests need no prompt.
+        if (e.source === "request" && s.lock !== "locked") return;
         if (s.candidates[key]) closeCandidate(ctx, key, ctx.at);
         s.seq += 1;
         var c = {
@@ -502,7 +506,7 @@ function createEngine(P) {
     }
 
     function reject(ctx, c, reason) {
-        log(ctx, "info", "candidate window" + (c.source ? " (" + c.source + ")" : "")
+        log(ctx, "info", "candidate" + (c.source ? " (" + c.source + ")" : "")
             + (c.reconciled ? ", reconciled," : "") + " is not an approval: " + reason);
         cancelTimer(ctx, c.timer);
         delete ctx.s.candidates[c.key];
@@ -601,11 +605,34 @@ function createEngine(P) {
         group.openedAtMs = Math.min(group.openedAtMs, c.openedAtMs);
         group.episodes[c.episodeId] = {
             id: c.episodeId, openedAtMs: c.openedAtMs, closedAtMs: null, reconciled: c.reconciled,
-            kind: c.kind, requesters: null, pid: null, process: "", identity: null
+            kind: c.kind, request: c.source === "request", requesters: null, pid: null, process: "", identity: null
         };
         group.order.push(c.episodeId);
+        if (c.source === "request")
+            c.timer = setTimer(ctx, Math.max(0, c.openedAtMs + P.requestMaxMs(s.cfg) - ctx.at), { purpose: "request_max", key: c.key, gen: c.gen });
         var args = c.reconciled ? ["--reconciled"] : ["--opened-at", (c.openedAtMs / 1000).toFixed(3)];
         run(ctx, "requesters", args, { purpose: "requesters", groupId: group.id, episodeId: c.episodeId });
+    }
+
+    // A client still waiting after any prompt would have expired holds its
+    // connection for another reason. Forget it, so it neither alerts nor keeps
+    // the group of a real prompt open.
+    function dropRequest(ctx, c) {
+        var s = ctx.s;
+        var group = s.groups[c.groupId];
+        delete s.candidates[c.key];
+        if (!group) return;
+        delete group.episodes[c.episodeId];
+        group.order.splice(group.order.indexOf(c.episodeId), 1);
+        group.openMembers -= 1;
+        log(ctx, "info", "episode " + c.episodeId + " dropped: the request outlasted any prompt");
+        if (!group.order.length) finishGroup(ctx, group);
+        else if (group.openMembers === 0) startSettling(ctx, group);
+    }
+
+    function startSettling(ctx, group) {
+        group.phase = "settling";
+        group.timer = setTimer(ctx, CLOSE_SETTLE_MS, { purpose: "settle", groupId: group.id });
     }
 
     function episodeOf(s, wait) {
@@ -664,7 +691,8 @@ function createEngine(P) {
         delete s.candidates[key];
         cancelTimer(ctx, c.timer);
         if (!c.confirmed) {
-            log(ctx, "info", "candidate window" + (c.source ? " (" + c.source + ")" : "") + " closed before confirmation");
+            if (c.source !== "request")
+                log(ctx, "info", "candidate" + (c.source ? " (" + c.source + ")" : "") + " closed before confirmation");
             if (!anyPending(s)) s.unrecognised = {};
             return;
         }
@@ -677,10 +705,7 @@ function createEngine(P) {
         group.openMembers -= 1;
         group.closedAtMs = Math.max(group.closedAtMs || 0, closedAtMs);
         log(ctx, "info", "episode " + ep.id + " closed" + (c.reconciled ? "" : " after " + ((closedAtMs - ep.openedAtMs) / 1000).toFixed(1) + " s"));
-        if (group.openMembers === 0) {
-            group.phase = "settling";
-            group.timer = setTimer(ctx, CLOSE_SETTLE_MS, { purpose: "settle", groupId: group.id });
-        }
+        if (group.openMembers === 0) startSettling(ctx, group);
     }
 
     // -----------------------------------------------------------------------
@@ -699,7 +724,7 @@ function createEngine(P) {
         var covered = !s.history.invalid.some(function (gap) {
             return gap.fromMs <= close && (gap.toMs === null || gap.toMs >= open);
         });
-        return { reconciled: ep.reconciled, lifetimeMs: close - open, signal: signal,
+        return { reconciled: ep.reconciled, request: ep.request, lifetimeMs: close - open, signal: signal,
                  covered: covered, inputSeen: inputSeen, kind: kind };
     }
 
@@ -780,13 +805,17 @@ function createEngine(P) {
             { purpose: "claim", groupId: group.id });
     }
 
-    // Names one requester only when the whole group had exactly one.
+    // Names one requester only when the whole group had exactly one. A locked
+    // Mac can report the same prompt as a window and as a request.
     function fallbackIdentity(group) {
         var named = null;
         var count = 0;
+        var counted = {};
         group.order.forEach(function (id) {
             var ep = group.episodes[id];
-            if (ep.requesters) count += ep.requesters;
+            var other = ep.pid !== null ? counted[ep.pid] : null;
+            if (ep.requesters && !(other && other.request !== ep.request)) count += ep.requesters;
+            if (ep.pid !== null) counted[ep.pid] = ep;
             if (ep.identity && !named) named = ep;
         });
         if (count !== 1 || !named) return {};
@@ -880,6 +909,9 @@ function createEngine(P) {
             if (!c) return;
             c.timer = null;
             observe(ctx, "candidate", { key: c.key, gen: c.gen });
+        } else if (wait.purpose === "request_max") {
+            var held = currentCandidate(s, wait.key, wait.gen);
+            if (held) dropRequest(ctx, held);
         } else if (wait.purpose === "settle") {
             var g = s.groups[wait.groupId];
             if (g) settleGroup(ctx, g);
