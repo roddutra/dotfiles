@@ -34,7 +34,9 @@ Not tracked, because they belong to one machine or describe a private network:
 
 ## Set up a new machine
 
-1. Apply the packages with `./scripts/apply-dotfiles`.
+Set up the [1Password approval alerts](op-approval.md#install-on-a-machine) first. They cover everything Warden can't.
+
+1. Apply the packages with `./scripts/apply-dotfiles`, then open a new terminal.
 2. Run `warden-setup`. It prints the machine's public key.
 3. On the Warden server, register the key under a new agent name. One name per machine lets you revoke one without touching the others:
 
@@ -42,11 +44,15 @@ Not tracked, because they belong to one machine or describe a private network:
    warden-server agent add <agent> --server <server> --public-key '<public key>'
    ```
 
+   The full command, with the server's address, is under "Add another computer" in `docs/runbooks/warden-add-access.md` in the private `proxmox-configs` repository.
+
 4. Sign in with the audience printed by step 3:
 
    ```sh
    warden-setup login <server> <agent> <audience>
    ```
+
+   It ends with `warden doctor`, which must report 0 failed. Then `warden list` shows what is on offer.
 
 5. Lock the screen, have an agent connect to an offered machine, let the 1Password prompt fail, and approve the Warden request on the phone.
 

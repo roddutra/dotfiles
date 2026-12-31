@@ -66,6 +66,8 @@ Run:
 
 This creates local macOS Zsh files when needed, installs the gitleaks pre-commit hook, and applies the correct Stow packages.
 
+Approving agents' access from the phone needs a key and a token of its own on each machine. Follow [Install on a machine](docs/op-approval.md#install-on-a-machine) for the alerts, then [Set up a new machine](docs/warden.md#set-up-a-new-machine) for Warden.
+
 ### macOS packages
 
 Install Homebrew dependencies with:
